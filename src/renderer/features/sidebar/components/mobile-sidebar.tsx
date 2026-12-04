@@ -42,6 +42,7 @@ export const MobileSidebar = () => {
             Albums: t('page.sidebar.albums'),
             Artists: t('page.sidebar.albumArtists'),
             'Artists-all': t('page.sidebar.artists'),
+            Discover: t('page.sidebar.discover'),
             Favorites: t('page.sidebar.favorites'),
             Genres: t('page.sidebar.genres'),
             Home: t('page.sidebar.home'),

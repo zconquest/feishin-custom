@@ -10,6 +10,7 @@ import {
 } from '/@/renderer/store';
 
 const SIDEBAR_ITEMS: Array<[string, string]> = [
+    [SidebarItem.DISCOVER, 'page.sidebar.discover'],
     [SidebarItem.ALBUMS, 'page.sidebar.albums'],
     [SidebarItem.ARTISTS, 'page.sidebar.albumArtists'],
     [SidebarItem.ARTISTS_ALL, 'page.sidebar.artists'],

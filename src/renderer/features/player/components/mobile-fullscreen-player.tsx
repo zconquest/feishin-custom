@@ -422,6 +422,9 @@ const mobileContainerVariants: Variants = {
 
 export const MobileFullscreenPlayer = () => {
     const { t } = useTranslation();
+    const isFeishinTv =
+        (window as Window & { FEISHIN_TV_WORD_LYRICS?: boolean }).FEISHIN_TV_WORD_LYRICS === true;
+    const lyricsTab = isFeishinTv ? 'lyricVisual' : 'lyrics';
     const setFullScreenPlayerStore = useSetFullScreenPlayerStore();
     const { setStore } = useFullScreenPlayerStoreActions();
     const { activeTab, dynamicBackground, dynamicImageBlur, dynamicIsImage, opacity } =
@@ -477,9 +480,10 @@ export const MobileFullscreenPlayer = () => {
         [currentSongData, setFavorite],
     );
 
+    const isLyricsState = activeTab === 'lyrics' || activeTab === lyricsTab;
     const handleToggleLyrics = useCallback(() => {
-        setStore({ activeTab: activeTab === 'lyrics' ? 'player' : 'lyrics' });
-    }, [activeTab, setStore]);
+        setStore({ activeTab: isLyricsState ? 'player' : lyricsTab });
+    }, [isLyricsState, lyricsTab, setStore]);
 
     const handleUpdateRating = useCallback(
         (rating: number) => {
@@ -490,9 +494,8 @@ export const MobileFullscreenPlayer = () => {
         [currentSong, setRating],
     );
 
-    const isPlayerState = activeTab !== 'queue' && activeTab !== 'lyrics';
+    const isPlayerState = activeTab !== 'queue' && !isLyricsState;
     const isQueueState = activeTab === 'queue';
-    const isLyricsState = activeTab === 'lyrics';
     const isSongDefined = Boolean(currentSong?.id);
     const showRating =
         showRatingsSetting &&
@@ -588,7 +591,11 @@ export const MobileFullscreenPlayer = () => {
                                 variant={isPageHovered ? 'default' : 'subtle'}
                             />
                             <Text fw={600} size="lg">
-                                {t('page.fullscreenPlayer.lyrics')}
+                                {t(
+                                    isFeishinTv
+                                        ? 'page.fullscreenPlayer.lyricVisual'
+                                        : 'page.fullscreenPlayer.lyrics',
+                                )}
                             </Text>
                             <ActionIcon
                                 icon="x"
@@ -599,7 +606,10 @@ export const MobileFullscreenPlayer = () => {
                             />
                         </div>
                         <div className={styles.lyricsContent}>
-                            <Lyrics fadeOutNoLyricsMessage={false} />
+                            <Lyrics
+                                fadeOutNoLyricsMessage={false}
+                                presentation={isFeishinTv ? 'visual' : undefined}
+                            />
                         </div>
                     </motion.div>
                 )}

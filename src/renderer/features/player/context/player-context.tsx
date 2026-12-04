@@ -77,7 +77,7 @@ export interface PlayerContext {
     mediaPause: () => void;
     mediaPlay: (id?: string) => void;
     mediaPlayByIndex: (index: number) => void;
-    mediaPrevious: (toPreviousAlbum: boolean) => void;
+    mediaPrevious: (toPreviousAlbum: boolean, skipRestart?: boolean) => void;
     mediaSeekToTimestamp: (timestamp: number) => void;
     mediaSkipBackward: () => void;
     mediaSkipForward: () => void;
@@ -700,10 +700,10 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
     );
 
     const mediaPrevious = useCallback(
-        (toPreviousAlbum: boolean) => {
+        (toPreviousAlbum: boolean, skipRestart?: boolean) => {
             logger.debug('Media previous');
 
-            storeActions.mediaPrevious(toPreviousAlbum);
+            storeActions.mediaPrevious(toPreviousAlbum, skipRestart);
         },
         [storeActions],
     );

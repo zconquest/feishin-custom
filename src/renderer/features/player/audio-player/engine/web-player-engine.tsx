@@ -2,10 +2,13 @@ import type { RefObject } from 'react';
 import type ReactPlayer from 'react-player';
 
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 
 import { AudioPlayer, PlayerOnProgressProps } from '/@/renderer/features/player/audio-player/types';
 import { convertToLogVolume } from '/@/renderer/features/player/audio-player/utils/player-utils';
 import { logger } from '/@/renderer/utils/logger';
+import { Button } from '/@/shared/components/button/button';
 import { PlayerStatus } from '/@/shared/types/types';
 
 export interface WebPlayerEngineHandle extends AudioPlayer {
@@ -59,6 +62,7 @@ const EMPTY_SOURCE =
     'data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU2LjM2LjEwMAAAAAAAAAAAAAAA//OEAAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAAEAAABIADAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV6urq6urq6urq6urq6urq6urq6urq6urq6v////////////////////////////////8AAAAATGF2YzU2LjQxAAAAAAAAAAAAAAAAJAAAAAAAAAAAASDs90hvAAAAAAAAAAAAAAAAAAAA//MUZAAAAAGkAAAAAAAAA0gAAAAATEFN//MUZAMAAAGkAAAAAAAAA0gAAAAARTMu//MUZAYAAAGkAAAAAAAAA0gAAAAAOTku//MUZAkAAAGkAAAAAAAAA0gAAAAANVVV';
 
 export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
+    const { t } = useTranslation();
     const {
         isMuted,
         isTransitioning,
@@ -87,6 +91,52 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
     const networkRetryCount2 = useRef(0);
     const [ReactPlayerComponent, setReactPlayerComponent] = useState<any>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [manualStartUrl, setManualStartUrl] = useState<string>();
+    const [fullscreenTarget, setFullscreenTarget] = useState<Element | null>(null);
+    const isTvBrowser =
+        (window as Window & { FEISHIN_TV_WORD_LYRICS?: boolean }).FEISHIN_TV_WORD_LYRICS === true;
+    const activeUrl = playerNum === 1 ? src1 : src2;
+    const showManualStart =
+        !!activeUrl && manualStartUrl === activeUrl && playerStatus === PlayerStatus.PLAYING;
+
+    useEffect(() => {
+        if (!showManualStart) return;
+        const updateFullscreenTarget = () => setFullscreenTarget(document.fullscreenElement);
+        updateFullscreenTarget();
+        document.addEventListener('fullscreenchange', updateFullscreenTarget);
+        return () => document.removeEventListener('fullscreenchange', updateFullscreenTarget);
+    }, [showManualStart]);
+
+    const startTvAudio = async () => {
+        const player = playerNum === 1 ? player1Ref.current : player2Ref.current;
+        const audio: unknown = player?.getInternalPlayer();
+        if (!(audio instanceof HTMLAudioElement)) return;
+
+        // TVs can require play() inside the actual remote-control click, even after loading the URL.
+        try {
+            await audio.play();
+        } catch (error) {
+            logger.warn('TV audio start was rejected', {
+                name: error instanceof Error ? error.name : 'Unknown playback error',
+            });
+        }
+    };
+
+    const recoverTvPlaybackPermission = (error: unknown, src: string | undefined) => {
+        if (
+            !isTvBrowser ||
+            !activeUrl ||
+            src !== activeUrl ||
+            !error ||
+            typeof error !== 'object' ||
+            !('name' in error) ||
+            error.name !== 'NotAllowedError'
+        ) {
+            return false;
+        }
+        setManualStartUrl(src);
+        return true;
+    };
 
     useEffect(() => {
         let isMounted = true;
@@ -199,11 +249,14 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
         onEnded: () => void,
         onErrorPause: () => void,
         networkRetryCountRef: React.RefObject<number>,
+        src: string | undefined,
     ) => {
-        return ({ target }: ErrorEvent) => {
+        return (event: Error | Event) => {
+            if (recoverTvPlaybackPermission(event, src)) return;
             const { current: player } = playerRef;
+            const target = event && 'target' in event ? event.target : undefined;
 
-            if (!player || !(target instanceof Audio)) {
+            if (!player || !(target instanceof HTMLAudioElement)) {
                 return;
             }
 
@@ -227,7 +280,8 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
                     setTimeout(() => {
                         pauseBothPlayers();
                         audio.load();
-                        audio.play().catch(() => {
+                        void Promise.resolve(audio.play()).catch((error: unknown) => {
+                            if (recoverTvPlaybackPermission(error, src)) return;
                             logger.error('Playback error, retries exhausted', {
                                 code,
                                 label,
@@ -323,60 +377,83 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
     }
 
     return (
-        <div id="web-player-engine" style={{ display: 'none' }}>
-            <ReactPlayerComponent
-                config={{
-                    file: { attributes: { crossOrigin: 'anonymous' }, forceAudio: true },
-                }}
-                controls={false}
-                height={0}
-                id="web-player-1"
-                loop={loopPlayer1}
-                muted={isMuted}
-                onEnded={src1 && !loopPlayer1 ? () => onEndedPlayer1() : undefined}
-                onError={handleOnError(
-                    player1Ref,
-                    () => onEndedPlayer1(),
-                    onErrorPause,
-                    networkRetryCount1,
+        <>
+            {showManualStart &&
+                createPortal(
+                    <Button
+                        onClick={() => void startTvAudio()}
+                        style={{
+                            bottom: '6rem',
+                            left: '50%',
+                            position: 'fixed',
+                            transform: 'translateX(-50%)',
+                            zIndex: 202,
+                        }}
+                        variant="filled"
+                    >
+                        {t('player.startAudio', { defaultValue: 'Start audio' })}
+                    </Button>,
+                    fullscreenTarget ?? document.body,
                 )}
-                onProgress={onProgressPlayer1}
-                onReady={handleOnReadyPlayer1}
-                playbackRate={speed || 1}
-                playing={playerNum === 1 && playerStatus === PlayerStatus.PLAYING}
-                progressInterval={isTransitioning ? 10 : 250}
-                ref={player1Ref}
-                url={src1 || EMPTY_SOURCE}
-                volume={volume1}
-                width={0}
-            />
-            <ReactPlayerComponent
-                config={{
-                    file: { attributes: { crossOrigin: 'anonymous' }, forceAudio: true },
-                }}
-                controls={false}
-                height={0}
-                id="web-player-2"
-                loop={loopPlayer2}
-                muted={isMuted}
-                onEnded={src2 && !loopPlayer2 ? () => onEndedPlayer2() : undefined}
-                onError={handleOnError(
-                    player2Ref,
-                    () => onEndedPlayer2(),
-                    onErrorPause,
-                    networkRetryCount2,
-                )}
-                onProgress={onProgressPlayer2}
-                onReady={handleOnReadyPlayer2}
-                playbackRate={speed || 1}
-                playing={playerNum === 2 && playerStatus === PlayerStatus.PLAYING}
-                progressInterval={isTransitioning ? 10 : 250}
-                ref={player2Ref}
-                url={src2 || EMPTY_SOURCE}
-                volume={volume2}
-                width={0}
-            />
-        </div>
+            <div id="web-player-engine" style={{ display: 'none' }}>
+                <ReactPlayerComponent
+                    config={{
+                        file: { attributes: { crossOrigin: 'anonymous' }, forceAudio: true },
+                    }}
+                    controls={false}
+                    height={0}
+                    id="web-player-1"
+                    loop={loopPlayer1}
+                    muted={isMuted}
+                    onEnded={src1 && !loopPlayer1 ? () => onEndedPlayer1() : undefined}
+                    onError={handleOnError(
+                        player1Ref,
+                        () => onEndedPlayer1(),
+                        onErrorPause,
+                        networkRetryCount1,
+                        src1,
+                    )}
+                    onPlay={() => setManualStartUrl((url) => (src1 === url ? undefined : url))}
+                    onProgress={onProgressPlayer1}
+                    onReady={handleOnReadyPlayer1}
+                    playbackRate={speed || 1}
+                    playing={playerNum === 1 && playerStatus === PlayerStatus.PLAYING}
+                    progressInterval={isTransitioning ? 10 : 250}
+                    ref={player1Ref}
+                    url={src1 || EMPTY_SOURCE}
+                    volume={volume1}
+                    width={0}
+                />
+                <ReactPlayerComponent
+                    config={{
+                        file: { attributes: { crossOrigin: 'anonymous' }, forceAudio: true },
+                    }}
+                    controls={false}
+                    height={0}
+                    id="web-player-2"
+                    loop={loopPlayer2}
+                    muted={isMuted}
+                    onEnded={src2 && !loopPlayer2 ? () => onEndedPlayer2() : undefined}
+                    onError={handleOnError(
+                        player2Ref,
+                        () => onEndedPlayer2(),
+                        onErrorPause,
+                        networkRetryCount2,
+                        src2,
+                    )}
+                    onPlay={() => setManualStartUrl((url) => (src2 === url ? undefined : url))}
+                    onProgress={onProgressPlayer2}
+                    onReady={handleOnReadyPlayer2}
+                    playbackRate={speed || 1}
+                    playing={playerNum === 2 && playerStatus === PlayerStatus.PLAYING}
+                    progressInterval={isTransitioning ? 10 : 250}
+                    ref={player2Ref}
+                    url={src2 || EMPTY_SOURCE}
+                    volume={volume2}
+                    width={0}
+                />
+            </div>
+        </>
     );
 };
 

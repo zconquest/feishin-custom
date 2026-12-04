@@ -10,6 +10,12 @@ import styles from './word-lyrics-modal.module.css';
 
 import i18n from '/@/i18n/i18n';
 import { api } from '/@/renderer/api';
+import { blockAutoWordLyrics } from '/@/renderer/features/lyrics/api/automatic-netease-word-lyrics';
+import {
+    assertWordLyricsNotAborted,
+    createWordLyricsRequestId,
+    getNetEaseWordApi,
+} from '/@/renderer/features/lyrics/api/netease-word-lyrics-api';
 import {
     clearLocalWordLyrics,
     fetchPublicWordLyrics,
@@ -68,6 +74,7 @@ const WordLyricsModal = ({ currentRecord, lines, modalId, onChange, song }: Prop
         return current?.id === song.id && current?._serverId === song._serverId;
     };
     const wordApi = isElectron() ? window.api.wordLyrics : null;
+    const neteaseApi = getNetEaseWordApi();
     const [mode, setMode] = useState<'generate' | 'import' | 'online'>('online');
     const [title, setTitle] = useState(song.name);
     const [artist, setArtist] = useState(song.artistName ?? '');
@@ -164,11 +171,11 @@ const WordLyricsModal = ({ currentRecord, lines, modalId, onChange, song }: Prop
         signal: AbortSignal,
         operation: (requestId: string) => Promise<T>,
     ): Promise<T> => {
-        if (!wordApi) throw Error(t('wordTiming.neteaseDesktopOnly'));
-        signal.throwIfAborted();
-        const requestId = crypto.randomUUID();
+        if (!neteaseApi) throw Error(t('wordTiming.neteaseDesktopOnly'));
+        assertWordLyricsNotAborted(signal);
+        const requestId = createWordLyricsRequestId();
         let cancellation: null | Promise<void> = null;
-        const stop = () => (cancellation ??= wordApi.cancelNetEase(requestId));
+        const stop = () => (cancellation ??= neteaseApi.cancelNetEase(requestId));
         cancelNetEase.current = stop;
         const onAbort = () => {
             void stop().catch(() => {
@@ -204,7 +211,7 @@ const WordLyricsModal = ({ currentRecord, lines, modalId, onChange, song }: Prop
         try {
             if (provider === 'netease') {
                 const results = await runNetEaseRequest(controller.signal, (requestId) =>
-                    wordApi!.searchNetEase({ artist, requestId, title }),
+                    neteaseApi!.searchNetEase({ artist, requestId, title }),
                 );
                 if (
                     mounted.current &&
@@ -321,7 +328,7 @@ const WordLyricsModal = ({ currentRecord, lines, modalId, onChange, song }: Prop
                 )
             )
                 throw Error(t('wordTiming.lineLimit'));
-            job.current = crypto.randomUUID();
+            job.current = createWordLyricsRequestId();
             setProgress({ message: t('wordTiming.starting'), progress: 0 });
             const result = await wordApi.generate({
                 audioUrl: api.controller.getDownloadUrl({
@@ -369,6 +376,7 @@ const WordLyricsModal = ({ currentRecord, lines, modalId, onChange, song }: Prop
         if (!isTrackCurrent()) return;
         setBusy(true);
         try {
+            await blockAutoWordLyrics(song);
             await clearLocalWordLyrics(song._serverId, song.id);
             if (mounted.current) {
                 onChange(null);
@@ -430,14 +438,14 @@ const WordLyricsModal = ({ currentRecord, lines, modalId, onChange, song }: Prop
                         data={[
                             { label: 'AMLL', value: 'amll' },
                             { label: 'Unison', value: 'unison' },
-                            { disabled: !wordApi, label: 'NetEase', value: 'netease' },
+                            { disabled: !neteaseApi, label: 'NetEase', value: 'netease' },
                         ]}
                         disabled={(busy && !searching) || !isCurrent}
                         label={t('wordTiming.provider')}
                         onChange={(value) => {
                             if (value !== 'amll' && value !== 'unison' && value !== 'netease')
                                 return;
-                            if (value === 'netease' && !wordApi) return;
+                            if (value === 'netease' && !neteaseApi) return;
                             if (searching) {
                                 request.current?.abort();
                                 request.current = null;
@@ -454,7 +462,7 @@ const WordLyricsModal = ({ currentRecord, lines, modalId, onChange, song }: Prop
                         }}
                         value={provider}
                     />
-                    {!wordApi && (
+                    {!neteaseApi && (
                         <Text isMuted size="xs">
                             {t('wordTiming.neteaseDesktopOnly')}
                         </Text>
@@ -476,7 +484,7 @@ const WordLyricsModal = ({ currentRecord, lines, modalId, onChange, song }: Prop
                             busy ||
                             !isCurrent ||
                             !title.trim() ||
-                            (provider === 'netease' && !wordApi)
+                            (provider === 'netease' && !neteaseApi)
                         }
                         loading={provider === 'amll' ? catalog.isFetching : searching}
                         onClick={() => void findOnline()}
@@ -579,7 +587,7 @@ const WordLyricsModal = ({ currentRecord, lines, modalId, onChange, song }: Prop
                                             const result = await runNetEaseRequest(
                                                 signal,
                                                 (requestId) =>
-                                                    wordApi!.getNetEase({
+                                                    neteaseApi!.getNetEase({
                                                         id: entry.id,
                                                         requestId,
                                                     }),
@@ -776,7 +784,7 @@ const WordLyricsModal = ({ currentRecord, lines, modalId, onChange, song }: Prop
 };
 
 export const openWordLyricsModal = (props: Omit<Props, 'modalId'>) => {
-    const modalId = `word-lyrics-${crypto.randomUUID()}`;
+    const modalId = `word-lyrics-${createWordLyricsRequestId()}`;
     openModal({
         children: <WordLyricsModal {...props} modalId={modalId} />,
         closeOnClickOutside: false,

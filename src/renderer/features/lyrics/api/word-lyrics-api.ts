@@ -23,7 +23,17 @@ const recordKey = (serverId: string, songId: string) =>
 export const readLocalWordLyrics = async (serverId: string, songId: string) => {
     const record = await get<LocalWordLyrics>(recordKey(serverId, songId));
     if (!record) return null;
-    if (
+    if (!isValidLocalWordLyrics(record)) {
+        throw Error(
+            'Stored word lyrics are invalid. Clear the local word timing and import again.',
+        );
+    }
+    return record;
+};
+export const isValidLocalWordLyrics = (value: unknown): value is LocalWordLyrics => {
+    if (!value || typeof value !== 'object') return false;
+    const record = value as LocalWordLyrics;
+    return !(
         !Array.isArray(record.lyrics) ||
         typeof record.name !== 'string' ||
         typeof record.quality !== 'string' ||
@@ -55,12 +65,7 @@ export const readLocalWordLyrics = async (serverId: string, songId: string) => {
                                 ),
                         ))),
         )
-    ) {
-        throw Error(
-            'Stored word lyrics are invalid. Clear the local word timing and import again.',
-        );
-    }
-    return record;
+    );
 };
 export const saveLocalWordLyrics = (serverId: string, songId: string, record: LocalWordLyrics) =>
     set(recordKey(serverId, songId), record);

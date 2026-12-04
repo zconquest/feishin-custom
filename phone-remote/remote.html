@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="color-scheme" content="dark" />
+        <title>Feishin Remote</title>
+        <style>
+            :root {
+                color-scheme: dark;
+                background: #11141b;
+                color: #f5f6fa;
+                font:
+                    1rem/1.5 system-ui,
+                    sans-serif;
+            }
+            body {
+                margin: 0;
+            }
+            main {
+                max-width: 27rem;
+                margin: 0 auto;
+                padding: 3rem 1rem;
+            }
+            h1 {
+                font-size: 1.7rem;
+                line-height: 1.2;
+                margin: 0 0 0.6rem;
+            }
+            p {
+                color: #c4c9d5;
+                margin: 0 0 1.4rem;
+            }
+            form {
+                display: grid;
+                gap: 0.6rem;
+            }
+            [hidden] {
+                display: none !important;
+            }
+            label {
+                font-weight: 600;
+            }
+            input,
+            button {
+                border: 1px solid #4e5a72;
+                border-radius: 0.65rem;
+                font: inherit;
+                color: inherit;
+            }
+            input {
+                box-sizing: border-box;
+                width: 100%;
+                min-height: 3rem;
+                padding: 0.6rem 0.8rem;
+                background: #202638;
+            }
+            #pair-code {
+                letter-spacing: 0.14em;
+            }
+            button {
+                background: #272e40;
+                min-height: 3.5rem;
+                padding: 0.65rem 0.35rem;
+                font-weight: 650;
+                cursor: pointer;
+                touch-action: manipulation;
+            }
+            button.primary {
+                background: #2961d8;
+                border-color: #2961d8;
+            }
+            button:disabled {
+                opacity: 0.65;
+                cursor: default;
+            }
+            button:focus-visible,
+            input:focus-visible {
+                outline: 2px solid #b9cbff;
+                outline-offset: 3px;
+            }
+            #controls {
+                display: grid;
+                grid-template-columns: 1fr 1.15fr 1fr;
+                gap: 0.5rem;
+            }
+            #seek-controls,
+            .page-controls {
+                display: flex;
+                gap: 0.5rem;
+                margin-top: 0.5rem;
+            }
+            #seek-controls button,
+            .page-controls button {
+                flex: 1;
+            }
+            #status {
+                min-height: 1.5em;
+                margin-top: 1rem;
+                overflow-wrap: anywhere;
+            }
+            #now-playing {
+                background: #202638;
+                border: 1px solid #30384c;
+                border-radius: 0.8rem;
+                margin: 1rem 0;
+                padding: 1rem;
+            }
+            #now-playing h2 {
+                font-size: 0.9rem;
+                margin-bottom: 0.45rem;
+                color: #c4c9d5;
+            }
+            #now-playing-title {
+                font-size: 1.25rem;
+                font-weight: 650;
+                overflow-wrap: anywhere;
+            }
+            #now-playing-artist,
+            #now-playing-status {
+                color: #c4c9d5;
+                font-size: 0.9rem;
+                overflow-wrap: anywhere;
+            }
+            #playback-progress {
+                display: block;
+                width: 100%;
+                height: 0.6rem;
+                accent-color: #80a6ff;
+                margin-top: 0.85rem;
+            }
+            #playback-time {
+                display: flex;
+                justify-content: space-between;
+                gap: 0.6rem;
+                margin-top: 0.35rem;
+                font-variant-numeric: tabular-nums;
+                font-size: 0.875rem;
+            }
+            h2 {
+                font-size: 1.25rem;
+                margin: 0 0 0.85rem;
+            }
+            .search-line {
+                display: grid;
+                grid-template-columns: 1fr auto;
+                gap: 0.5rem;
+            }
+            .search-line button,
+            .song-row button,
+            .page-controls button,
+            #seek-controls button {
+                min-height: 2.75rem;
+                min-width: 2.75rem;
+                padding: 0.4rem 0.65rem;
+            }
+            .song-list {
+                list-style: none;
+                padding: 0;
+                margin: 0.75rem 0;
+            }
+            .song-row {
+                align-items: center;
+                border-bottom: 1px solid #30384c;
+                display: flex;
+                gap: 0.3rem;
+                padding: 0.5rem 0;
+            }
+            .song-info {
+                flex: 1;
+                min-width: 0;
+            }
+            .song-title,
+            .song-artist {
+                overflow-wrap: anywhere;
+            }
+            .song-title {
+                font-weight: 600;
+            }
+            .song-artist {
+                color: #c4c9d5;
+                font-size: 0.875rem;
+            }
+            .song-row[aria-current='true'] .song-title {
+                color: #b9cbff;
+            }
+            .queue-status,
+            .search-status {
+                margin: 0.6rem 0;
+            }
+            #queue-section {
+                border-top: 1px solid #30384c;
+                padding-top: 1rem;
+            }
+        </style>
+        <script defer src="/remote.js"></script>
+    </head>
+    <body>
+        <main>
+            <h1>Feishin Remote</h1>
+            <p id="pair-instructions"
+                >On the laptop, open <strong>Phone remote</strong> to get a code.</p
+            >
+            <form id="pair-form">
+                <label for="pair-code">Pairing code</label>
+                <input
+                    id="pair-code"
+                    inputmode="numeric"
+                    pattern="[0-9]{8}"
+                    maxlength="8"
+                    autocomplete="off"
+                    required
+                />
+                <button class="primary" type="submit" disabled>Pair</button>
+            </form>
+            <section id="now-playing" aria-labelledby="now-playing-heading" hidden>
+                <h2 id="now-playing-heading">Now playing</h2>
+                <div id="now-playing-title" aria-live="polite">Waiting for the laptop…</div>
+                <div id="now-playing-artist" hidden></div>
+                <div id="now-playing-status" hidden></div>
+                <progress
+                    id="playback-progress"
+                    aria-label="Song progress"
+                    max="1"
+                    value="0"
+                    hidden
+                ></progress>
+                <div id="playback-time" hidden>
+                    <span id="elapsed-time" aria-label="Elapsed time">0:00</span>
+                    <span id="total-time" aria-label="Song length"></span>
+                </div>
+            </section>
+            <div id="controls" aria-label="Playback controls" role="group" hidden>
+                <button type="button" data-command="previous">Previous</button>
+                <button class="primary" type="button" data-command="toggle">Play/Pause</button>
+                <button type="button" data-command="next">Next</button>
+            </div>
+            <div id="seek-controls" aria-label="Seek controls" role="group" hidden>
+                <button type="button" data-command="back15" aria-label="Back 15 seconds"
+                    >−15s</button
+                >
+                <button type="button" data-command="forward15" aria-label="Forward 15 seconds"
+                    >+15s</button
+                >
+            </div>
+            <p id="status" role="status" aria-live="polite"></p>
+            <section id="queue-section" aria-labelledby="queue-heading" hidden>
+                <h2 id="queue-heading">Queue</h2>
+                <form id="search-form">
+                    <label for="song-search">Add a song</label>
+                    <div class="search-line">
+                        <input
+                            id="song-search"
+                            type="search"
+                            maxlength="160"
+                            placeholder="Title or artist"
+                            required
+                        />
+                        <button type="submit">Search</button>
+                    </div>
+                </form>
+                <p id="search-status" class="search-status" role="status" hidden></p>
+                <ul id="search-results" class="song-list" aria-label="Matching songs" hidden></ul>
+                <button id="more-results" type="button" hidden>More results</button>
+                <p id="queue-status" class="queue-status" role="status">Loading queue…</p>
+                <ol id="queue-items" class="song-list" aria-label="Queued songs"></ol>
+                <div
+                    id="queue-pages"
+                    class="page-controls"
+                    aria-label="Queue pages"
+                    role="group"
+                    hidden
+                >
+                    <button id="queue-previous" type="button">Earlier songs</button>
+                    <button id="queue-next" type="button">Later songs</button>
+                </div>
+            </section>
+        </main>
+    </body>
+</html>

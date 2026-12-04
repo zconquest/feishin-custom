@@ -17,6 +17,9 @@ export type FullScreenPlayerTitleDisplayType = 'multiLine' | 'scroll';
 
 export type VisualLyricStyle = 'fisheye' | 'fisheyeVisual' | 'ship' | 'shipVisual' | 'visual';
 
+const isFeishinTv =
+    (window as Window & { FEISHIN_TV_WORD_LYRICS?: boolean }).FEISHIN_TV_WORD_LYRICS === true;
+
 interface FullScreenPlayerState {
     activeTab: 'lyrics' | 'queue' | 'related' | string;
     coverArtSize: number;
@@ -44,7 +47,7 @@ export const useFullScreenPlayerStore = createWithEqualityFn<FullScreenPlayerSli
                         set({ ...get(), ...data });
                     },
                 },
-                activeTab: '',
+                activeTab: isFeishinTv ? 'lyricVisual' : '',
                 coverArtSize: 75,
                 dynamicBackground: true,
                 dynamicImageBlur: 6,
@@ -56,7 +59,7 @@ export const useFullScreenPlayerStore = createWithEqualityFn<FullScreenPlayerSli
                 titleLineCount: 1,
                 useImageAspectRatio: false,
                 visualizerExpanded: false,
-                visualizerPresentation: 'visualizer',
+                visualizerPresentation: isFeishinTv ? 'lyricVisual' : 'visualizer',
                 visualizerReturnToPlayer: false,
                 visualLyricStyle: 'ship',
             })),

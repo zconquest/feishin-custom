@@ -30,6 +30,7 @@ import {
     RadioMetadataHook,
     useIsRadioActive,
 } from '/@/renderer/features/radio/hooks/use-radio-player';
+import { PhoneRemoteHost } from '/@/renderer/features/remote/components/phone-remote';
 import { RemoteHook } from '/@/renderer/features/remote/hooks/use-remote';
 import { RemoteLibraryHook } from '/@/renderer/features/remote/hooks/use-remote-library';
 import { RemoteQueuePushHook } from '/@/renderer/features/remote/hooks/use-remote-queue-push';
@@ -140,6 +141,7 @@ export const AudioPlayers = () => {
             <MediaSessionHook />
             <PlaybackHotkeysHook />
             <RemoteHook />
+            <PhoneRemoteHost />
             <RemoteLibraryHook />
             <RemoteQueuePushHook />
             <RemoteRadioPushHook />

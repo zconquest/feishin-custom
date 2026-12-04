@@ -1,5 +1,5 @@
 export const disableAutoUpdates = () => {
-    return true; // Custom builds are updated manually from their private repository.
+    return process.env['DISABLE_AUTO_UPDATES'];
 };
 
 export const isMacOS = () => {

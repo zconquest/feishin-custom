@@ -1018,6 +1018,7 @@ export enum SidebarItem {
     ARTISTS = 'Artists',
     ARTISTS_ALL = 'Artists-all',
     COLLECTIONS = 'Collections',
+    DISCOVER = 'Discover',
     FAVORITES = 'Favorites',
     FOLDERS = 'Folders',
     GENRES = 'Genres',
@@ -1163,6 +1164,12 @@ export const playerItems: SortableItem<PlayerItem>[] = [
 ];
 
 export const sidebarItems: SidebarItemType[] = [
+    {
+        disabled: false,
+        id: SidebarItem.DISCOVER,
+        label: i18n.t('page.sidebar.discover'),
+        route: AppRoute.EXPLORE,
+    },
     {
         disabled: true,
         id: 'Now Playing',
@@ -2931,10 +2938,22 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     });
                 }
 
+                if (
+                    version < 35 &&
+                    !state.general.sidebarItems.some((item) => item.id === SidebarItem.DISCOVER)
+                ) {
+                    state.general.sidebarItems.push({
+                        disabled: false,
+                        id: SidebarItem.DISCOVER,
+                        label: i18n.t('page.sidebar.discover'),
+                        route: AppRoute.EXPLORE,
+                    });
+                }
+
                 return persistedState;
             },
             name: 'store_settings',
-            version: 34,
+            version: 35,
         },
     ),
 );

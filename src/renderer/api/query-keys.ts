@@ -243,6 +243,16 @@ export const queryKeys: Record<
         },
         root: (serverId: string) => [serverId, 'artists'] as const,
     },
+    discovery: {
+        library: (serverId: string, artistId: string, localArtistId?: string) => [
+            serverId,
+            'discovery-library',
+            artistId,
+            localArtistId,
+        ],
+        metadata: (resource: string, ...args: unknown[]) => ['discovery', resource, ...args],
+        wishlist: (groupId: string) => ['discovery-wishlist', groupId],
+    },
     folders: {
         folder: (serverId: string, query?: FolderQuery) => {
             if (query) {

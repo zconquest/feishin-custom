@@ -9,6 +9,16 @@ import styles from './lyrics.module.css';
 import { queryKeys } from '/@/renderer/api/query-keys';
 import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { PlayerLyricsFetchedEventPayload } from '/@/renderer/events/events';
+import {
+    AUTO_WORD_RETRY_MS,
+    autoWordQueryKey,
+    type AutoWordResult,
+    blockAutoWordLyrics,
+    hasAutoWordMetadata,
+    loadAutoWordLyrics,
+    resetAutoWordLyrics,
+    updateAutoWordOffset,
+} from '/@/renderer/features/lyrics/api/automatic-netease-word-lyrics';
 import { translateLyrics } from '/@/renderer/features/lyrics/api/lyric-translate';
 import {
     computeSelectedFromResult,
@@ -23,6 +33,7 @@ import {
     getOverlayLayerKey,
     lyricsHasWordCues,
 } from '/@/renderer/features/lyrics/api/lyrics-utils';
+import { getNetEaseWordApi } from '/@/renderer/features/lyrics/api/netease-word-lyrics-api';
 import { LocalWordLyrics } from '/@/renderer/features/lyrics/api/word-lyrics-api';
 import { WORD_LYRICS_BACKGROUND_WARNING } from '/@/renderer/features/lyrics/api/word-lyrics-parser';
 import { openLyricsExportModal } from '/@/renderer/features/lyrics/components/lyrics-export-form';
@@ -49,12 +60,14 @@ import { useIsRadioActive } from '/@/renderer/features/radio/hooks/use-radio-pla
 import { ComponentErrorBoundary } from '/@/renderer/features/shared/components/component-error-boundary';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { useLyricsSettings, usePlayerSong } from '/@/renderer/store';
+import { logger } from '/@/renderer/utils/logger';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Button } from '/@/shared/components/button/button';
 import { Center } from '/@/shared/components/center/center';
 import { Group } from '/@/shared/components/group/group';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { Text } from '/@/shared/components/text/text';
+import { toast } from '/@/shared/components/toast/toast';
 import { useLocalStorage } from '/@/shared/hooks/use-local-storage';
 import { LyricsOverride } from '/@/shared/types/domain-types';
 
@@ -79,6 +92,7 @@ export const Lyrics = ({
         enableAutoTranslation,
         enableFurigana,
         enableRomaji,
+        fetch: fetchLyrics,
         preferLocalLyrics,
         translationApiKey,
         translationApiProvider,
@@ -166,10 +180,71 @@ export const Lyrics = ({
         if (data != null) setIndexState(data.selectedStructuredIndex);
     }, [data]);
 
-    const { selected: lyrics, selectedSynced: synced } = useMemo(() => {
+    const baseSelection = useMemo(() => {
         if (!data) return { selected: null, selectedSynced: false };
         return computeSelectedFromResult(data, preferLocalLyrics, indexToUse);
     }, [data, indexToUse, preferLocalLyrics]);
+    const neteaseApi = getNetEaseWordApi();
+    const allowAutomaticWords =
+        presentation === 'visual' &&
+        !!neteaseApi &&
+        !!fetchLyrics &&
+        !isLyricsDisabled &&
+        !!currentSong &&
+        hasAutoWordMetadata(currentSong) &&
+        pendingSongId === currentSong.id &&
+        !!data &&
+        !isLoading &&
+        !isRefetching &&
+        !data.wordTiming &&
+        !data.overrideSelection &&
+        !data.suppressRemoteAuto &&
+        !(
+            Array.isArray(baseSelection.selected?.lyrics) &&
+            lyricsHasWordCues(baseSelection.selected.lyrics)
+        );
+    const automaticWords = useQuery({
+        enabled: allowAutomaticWords && !!neteaseApi,
+        queryFn: ({ signal }) => loadAutoWordLyrics(currentSong!, neteaseApi!, signal),
+        queryKey: autoWordQueryKey(currentSong),
+        refetchOnWindowFocus: false,
+        retry: false,
+        staleTime: AUTO_WORD_RETRY_MS,
+    });
+    const automaticRecord = allowAutomaticWords ? automaticWords.data?.record : null;
+    const activeWordTiming = data?.wordTiming ?? automaticRecord;
+    const { selected: lyrics, selectedSynced: synced } = useMemo(() => {
+        if (!data || !automaticRecord) return baseSelection;
+        return computeSelectedFromResult(
+            {
+                ...data,
+                wordTiming: automaticRecord,
+                wordTimingOffsetMs: automaticWords.data?.offsetMs ?? 0,
+            },
+            preferLocalLyrics,
+            indexToUse,
+        );
+    }, [
+        automaticRecord,
+        automaticWords.data?.offsetMs,
+        baseSelection,
+        data,
+        indexToUse,
+        preferLocalLyrics,
+    ]);
+    const retryAutomaticWords = async () => {
+        if (!currentSong) return;
+        try {
+            const queryKey = autoWordQueryKey(currentSong);
+            await queryClient.cancelQueries({ exact: true, queryKey });
+            await resetAutoWordLyrics(currentSong);
+            queryClient.setQueryData(queryKey, undefined);
+            await automaticWords.refetch();
+        } catch (error) {
+            logger.warn('Could not retry automatic word lyrics', { error });
+            toast.error({ message: t('wordTiming.autoStorageFailed') });
+        }
+    };
 
     const { data: furiganaConvertedLyrics } = useFuriganaLyrics(lyrics?.lyrics, !!enableFurigana);
     const { data: romajiConvertedLyrics, isFetching: isFetchingRomaji } = useRomajiLyrics(
@@ -341,6 +416,23 @@ export const Lyrics = ({
         (offsetMs: number) => {
             if (!currentSong || !lyricsKey) return;
 
+            if (automaticRecord) {
+                void updateAutoWordOffset(currentSong, offsetMs)
+                    .then(() => {
+                        queryClient.setQueryData<AutoWordResult>(
+                            autoWordQueryKey(currentSong),
+                            (previous) =>
+                                previous?.status === 'success'
+                                    ? { ...previous, offsetMs }
+                                    : previous,
+                        );
+                    })
+                    .catch((error) => {
+                        logger.warn('Could not save automatic word lyric offset', { error });
+                        toast.error({ message: t('wordTiming.autoStorageFailed') });
+                    });
+                return;
+            }
             queryClient.setQueryData<LyricsQueryResult>(lyricsKey, (prev) => {
                 if (!prev) return prev;
                 if (prev.wordTiming) return { ...prev, wordTimingOffsetMs: offsetMs };
@@ -356,7 +448,7 @@ export const Lyrics = ({
                 return updated;
             });
         },
-        [currentSong, indexToUse, lyricsKey],
+        [automaticRecord, currentSong, indexToUse, lyricsKey, t],
     );
 
     const setIndex = useCallback(
@@ -389,6 +481,16 @@ export const Lyrics = ({
 
     const handleOnRemoveLyric = useCallback(async () => {
         if (!currentSong || !lyricsKey) return;
+        try {
+            await blockAutoWordLyrics(currentSong);
+            queryClient.setQueryData<AutoWordResult>(autoWordQueryKey(currentSong), (previous) =>
+                previous ? { ...previous, record: null, status: 'blocked' } : previous,
+            );
+        } catch (error) {
+            logger.warn('Could not suppress automatic word lyrics', { error });
+            toast.error({ message: t('wordTiming.autoStorageFailed') });
+            return;
+        }
 
         queryClient.setQueryData<LyricsQueryResult>(lyricsKey, (prev) =>
             prev
@@ -402,7 +504,7 @@ export const Lyrics = ({
                 : prev,
         );
         await queryClient.invalidateQueries({ queryKey: lyricsKey });
-    }, [currentSong, lyricsKey]);
+    }, [currentSong, lyricsKey, t]);
 
     const fetchTranslation = useCallback(async () => {
         if (!lyrics || isLyricsDisabled) return;
@@ -518,6 +620,11 @@ export const Lyrics = ({
 
     const handleWordTimingChange = (record: LocalWordLyrics | null) => {
         if (!lyricsKey) return;
+        if (!record && currentSong) {
+            queryClient.setQueryData<AutoWordResult>(autoWordQueryKey(currentSong), (previous) =>
+                previous ? { ...previous, record: null, status: 'blocked' } : previous,
+            );
+        }
         queryClient.setQueryData<LyricsQueryResult>(lyricsKey, (previous) =>
             previous ? { ...previous, wordTiming: record, wordTimingOffsetMs: 0 } : previous,
         );
@@ -579,9 +686,11 @@ export const Lyrics = ({
                                             offsetMs={displayOffsetMs}
                                             settingsKey={settingsKey}
                                             timingLabel={
-                                                data?.wordTiming
-                                                    ? `${t(`wordTiming.sources.${data.wordTiming.source}`)} | ${data.wordTiming.source === 'generated' ? t('wordTiming.estimatedQuality', { quality: data.wordTiming.quality }) : t('wordTiming.sourceQuality')}${data.wordTiming.warnings.includes(WORD_LYRICS_BACKGROUND_WARNING) ? ` | ${t('wordTiming.backgroundOmitted')}` : ''}`
-                                                    : undefined
+                                                automaticRecord
+                                                    ? t('wordTiming.autoAttribution')
+                                                    : activeWordTiming
+                                                      ? `${t(`wordTiming.sources.${activeWordTiming.source}`)} | ${activeWordTiming.source === 'generated' ? t('wordTiming.estimatedQuality', { quality: activeWordTiming.quality }) : t('wordTiming.sourceQuality')}${activeWordTiming.warnings.includes(WORD_LYRICS_BACKGROUND_WARNING) ? ` | ${t('wordTiming.backgroundOmitted')}` : ''}`
+                                                      : undefined
                                             }
                                         />
                                     ) : isKaraoke ? (
@@ -628,10 +737,39 @@ export const Lyrics = ({
                 >
                     {presentation === 'visual' && currentSong && (
                         <div className={styles.wordTimingTools}>
+                            {allowAutomaticWords && (
+                                <>
+                                    <Text
+                                        aria-live="polite"
+                                        data-auto-word-lyrics-status={
+                                            automaticWords.isFetching
+                                                ? 'searching'
+                                                : automaticWords.isError
+                                                  ? 'error'
+                                                  : (automaticWords.data?.status ?? 'searching')
+                                        }
+                                        isMuted
+                                        size="xs"
+                                    >
+                                        {t(
+                                            `wordTiming.autoStatus.${automaticWords.isFetching ? 'searching' : automaticWords.isError ? 'error' : (automaticWords.data?.status ?? 'searching')}`,
+                                        )}
+                                    </Text>
+                                    {!automaticWords.isFetching && !automaticRecord && (
+                                        <Button
+                                            onClick={retryAutomaticWords}
+                                            size="compact-sm"
+                                            variant="subtle"
+                                        >
+                                            {t('wordTiming.autoRetry')}
+                                        </Button>
+                                    )}
+                                </>
+                            )}
                             <Button
                                 onClick={() =>
                                     openWordLyricsModal({
-                                        currentRecord: data?.wordTiming,
+                                        currentRecord: activeWordTiming,
                                         lines: rawSyncedLyrics,
                                         onChange: handleWordTimingChange,
                                         song: currentSong,

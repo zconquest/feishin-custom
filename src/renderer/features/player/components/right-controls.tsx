@@ -9,6 +9,7 @@ import { PlayerConfig } from '/@/renderer/features/player/components/player-conf
 import { CustomPlayerbarSlider } from '/@/renderer/features/player/components/playerbar-slider';
 import { SleepTimerButton } from '/@/renderer/features/player/components/sleep-timer-button';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
+import { PhoneRemoteButton } from '/@/renderer/features/remote/components/phone-remote';
 import { useAudioDevices } from '/@/renderer/features/settings/components/playback/audio-settings';
 import {
     ListConfigBooleanControl,
@@ -94,6 +95,7 @@ export const RightControls = () => {
             <Group h="calc(100% / 3)">
                 {showRatings && <RatingButton />}
                 <AutoDJButton />
+                <PhoneRemoteButton />
             </Group>
             <Group align="center" gap="xs" wrap="nowrap">
                 <DlnaCastButton />

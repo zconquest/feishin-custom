@@ -1,0 +1,4 @@
+Name = "Feishin Discovery"
+Description = "Authenticated loopback bridge for adding Feishin discovery albums to your wishlist."
+Authors = ["Feishin local integration"]
+Version = "1.0.0"

@@ -12,6 +12,14 @@ import { TitlebarOutlet } from '/@/renderer/router/titlebar-outlet';
 import { BaseContextModal, ModalsProvider } from '/@/shared/components/modal/modal';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 
+const DiscoverRoute = lazy(() => import('/@/renderer/features/discovery/routes/discover-route'));
+const DiscoverArtistRoute = lazy(
+    () => import('/@/renderer/features/discovery/routes/discover-artist-route'),
+);
+const DiscoverAlbumRoute = lazy(
+    () => import('/@/renderer/features/discovery/routes/discover-album-route'),
+);
+
 const NowPlayingRoute = lazy(
     () => import('/@/renderer/features/now-playing/routes/now-playing-route'),
 );
@@ -228,6 +236,18 @@ export const AppRouter = () => {
                                 <Route element={<AppOutlet />}>
                                     <Route element={<ResponsiveLayout />}>
                                         <Route element={<HomeRoute />} index />
+                                        <Route
+                                            element={<DiscoverRoute />}
+                                            path={AppRoute.EXPLORE}
+                                        />
+                                        <Route
+                                            element={<DiscoverArtistRoute />}
+                                            path={AppRoute.EXPLORE_ARTIST}
+                                        />
+                                        <Route
+                                            element={<DiscoverAlbumRoute />}
+                                            path={AppRoute.EXPLORE_ALBUM}
+                                        />
                                         <Route element={<HomeRoute />} path={AppRoute.HOME} />
                                         <Route element={<SearchRoute />} path={AppRoute.SEARCH} />
                                         <Route

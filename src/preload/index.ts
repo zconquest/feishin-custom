@@ -4,6 +4,7 @@ import { autodiscover } from './autodiscover';
 import { browser } from './browser';
 import { customThemes } from './custom-themes';
 import { discordRpc } from './discord-rpc';
+import { discovery } from './discovery';
 import { dlnaPlayer, dlnaPlayerListener } from './dlna-player';
 import { ipc } from './ipc';
 import { localSettings } from './local-settings';
@@ -21,6 +22,7 @@ const api = {
     browser,
     customThemes,
     discordRpc,
+    discovery,
     dlnaPlayer,
     dlnaPlayerListener,
     getPathForFile: webUtils.getPathForFile,

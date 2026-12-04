@@ -5,7 +5,7 @@ import {
     UseSuspenseQueryResult,
 } from '@tanstack/react-query';
 import { motion } from 'motion/react';
-import { memo, Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createSearchParams, generatePath, Link, useLocation, useParams } from 'react-router';
 
@@ -24,6 +24,8 @@ import { ItemTableListColumn } from '/@/renderer/components/item-list/item-table
 import { ItemControls } from '/@/renderer/components/item-list/types';
 import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
 import { AlbumArtistGridCarousel } from '/@/renderer/features/artists/components/album-artist-grid-carousel';
+import { discoveryAvailable } from '/@/renderer/features/discovery/api/discovery-api';
+import { DiscoveryArtistSection } from '/@/renderer/features/discovery/components/discovery-discography';
 import { useIsPlayerFetching, usePlayer } from '/@/renderer/features/player/context/player-context';
 import {
     ListConfigMenu,
@@ -1182,15 +1184,15 @@ export const AlbumArtistDetailContent = ({
         return [enabled, order];
     }, [artistItems]);
 
+    const location = useLocation();
     const artistDiscographyLink = useMemo(
         () =>
-            `${generatePath(AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL_DISCOGRAPHY, {
-                albumArtistId: routeId,
-            })}?${createSearchParams({
-                artistId: routeId,
-                artistName: detailQuery.data?.name || '',
-            })}`,
-        [routeId, detailQuery.data?.name],
+            discoveryAvailable()
+                ? `${location.pathname}?discography=all`
+                : `${generatePath(AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL_DISCOGRAPHY, {
+                      albumArtistId: routeId,
+                  })}?${createSearchParams({ artistId: routeId, artistName: detailQuery.data?.name || '' })}`,
+        [location.pathname, routeId, detailQuery.data?.name],
     );
 
     const artistSongsLink = useMemo(
@@ -1268,7 +1270,11 @@ export const AlbumArtistDetailContent = ({
                             routeId={routeId}
                         />
                     )}
-                    <ArtistAlbums albumsQuery={albumsQuery} order={itemOrder.recentAlbums} />
+                    <ArtistAlbums
+                        albumsQuery={albumsQuery}
+                        detailQuery={detailQuery}
+                        order={itemOrder.recentAlbums}
+                    />
                     {enabledItem.similarArtists && (
                         <AlbumArtistMetadataSimilarArtists
                             order={itemOrder.similarArtists}
@@ -1471,10 +1477,27 @@ import { useArtistAlbumsGrouped } from '/@/renderer/features/artists/hooks/use-a
 
 interface ArtistAlbumsProps {
     albumsQuery: UseSuspenseQueryResult<AlbumListResponse, Error>;
+    detailQuery: UseSuspenseQueryResult<AlbumArtistDetailResponse, Error>;
     order?: number;
 }
 
-const ArtistAlbums = ({ albumsQuery, order }: ArtistAlbumsProps) => {
+const ArtistAlbums = ({ albumsQuery, detailQuery, order }: ArtistAlbumsProps) => {
+    const [view, setView] = useState(discoveryAvailable() ? 'all' : 'library');
+    const location = useLocation();
+    useEffect(() => {
+        if (
+            !discoveryAvailable() ||
+            new URLSearchParams(location.search).get('discography') !== 'all'
+        )
+            return;
+        setView('all');
+        const frame = requestAnimationFrame(() =>
+            document
+                .getElementById('artist-discography')
+                ?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+        );
+        return () => cancelAnimationFrame(frame);
+    }, [location.key, location.search]);
     const { t } = useTranslation();
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearchTerm] = useDebouncedValue(searchTerm, 300);
@@ -1541,55 +1564,103 @@ const ArtistAlbums = ({ albumsQuery, order }: ArtistAlbumsProps) => {
     }, [releaseTypeEntries, itemsPerRow, controls, rows]);
 
     return (
-        <Grid.Col order={order} span={12}>
+        <Grid.Col
+            aria-label={t('discovery.discography')}
+            className={styles.discographySection}
+            id="artist-discography"
+            order={order}
+            span={12}
+        >
             <Stack gap="md">
-                <Group gap="sm" w="100%">
-                    <TextInput
-                        flex={1}
-                        leftSection={<Icon icon="search" />}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        placeholder={t('common.search')}
-                        radius="xl"
-                        ref={searchInputRef}
-                        rightSection={
-                            searchTerm ? (
-                                <ActionIcon
-                                    icon="x"
-                                    onClick={() => setSearchTerm('')}
-                                    size="sm"
-                                    variant="transparent"
-                                />
-                            ) : null
-                        }
-                        styles={{
-                            input: {
-                                background: 'transparent',
-                                border: '1px solid rgba(255, 255, 255, 0.05)',
-                            },
-                        }}
-                        value={searchTerm}
-                    />
-                    <ListSortByDropdownControlled
-                        filters={CLIENT_SIDE_ALBUM_FILTERS}
-                        itemType={LibraryItem.ALBUM}
-                        setSortBy={(value) =>
-                            setAlbumArtistDetailSort(value as AlbumListSort, sortOrder)
-                        }
-                        sortBy={sortBy}
-                    />
-                    <ListSortOrderToggleButtonControlled
-                        setSortOrder={(value) =>
-                            setAlbumArtistDetailSort(sortBy, value as SortOrder)
-                        }
-                        sortOrder={sortOrder}
-                    />
-                    <GroupingTypeSelector />
+                <Group gap="md" justify="space-between">
+                    <TextTitle order={2}>{t('discovery.discography')}</TextTitle>
+                    {discoveryAvailable() && (
+                        <SegmentedControl
+                            aria-label={t('discovery.discography')}
+                            data={[
+                                { label: t('discovery.allReleases'), value: 'all' },
+                                { label: t('discovery.myLibrary'), value: 'library' },
+                            ]}
+                            onChange={setView}
+                            value={view}
+                        />
+                    )}
                 </Group>
-                {releaseTypeEntries.length > 0 && (
-                    <div className={styles.albumSectionContainer} ref={cq.ref}>
-                        {cq.isCalculated && <>{ReleaseTypeEntriesMemo}</>}
-                    </div>
-                )}
+                <div ref={cq.ref} style={{ '--items-per-row': itemsPerRow } as React.CSSProperties}>
+                    {view === 'all' ? (
+                        <DiscoveryArtistSection
+                            embedded
+                            id={detailQuery.data?.mbz}
+                            key={routeId}
+                            localAlbums={albumsQuery.data.items}
+                            localArtistId={routeId}
+                            name={detailQuery.data?.name ?? ''}
+                            renderLocalAlbum={(album) => (
+                                <MemoizedItemCard
+                                    controls={controls}
+                                    data={album}
+                                    enableDrag
+                                    enableExpansion
+                                    itemType={LibraryItem.ALBUM}
+                                    rows={rows}
+                                    type="poster"
+                                    withControls
+                                />
+                            )}
+                            searchInputRef={searchInputRef}
+                        />
+                    ) : (
+                        <Stack gap="md">
+                            <Group gap="sm" w="100%">
+                                <TextInput
+                                    flex={1}
+                                    leftSection={<Icon icon="search" />}
+                                    onChange={(e) => setSearchTerm(e.target.value)}
+                                    placeholder={t('common.search')}
+                                    radius="xl"
+                                    ref={searchInputRef}
+                                    rightSection={
+                                        searchTerm ? (
+                                            <ActionIcon
+                                                icon="x"
+                                                onClick={() => setSearchTerm('')}
+                                                size="sm"
+                                                variant="transparent"
+                                            />
+                                        ) : null
+                                    }
+                                    styles={{
+                                        input: {
+                                            background: 'transparent',
+                                            border: '1px solid rgba(255, 255, 255, 0.05)',
+                                        },
+                                    }}
+                                    value={searchTerm}
+                                />
+                                <ListSortByDropdownControlled
+                                    filters={CLIENT_SIDE_ALBUM_FILTERS}
+                                    itemType={LibraryItem.ALBUM}
+                                    setSortBy={(value) =>
+                                        setAlbumArtistDetailSort(value as AlbumListSort, sortOrder)
+                                    }
+                                    sortBy={sortBy}
+                                />
+                                <ListSortOrderToggleButtonControlled
+                                    setSortOrder={(value) =>
+                                        setAlbumArtistDetailSort(sortBy, value as SortOrder)
+                                    }
+                                    sortOrder={sortOrder}
+                                />
+                                <GroupingTypeSelector />
+                            </Group>
+                            {releaseTypeEntries.length > 0 && (
+                                <div className={styles.albumSectionContainer}>
+                                    {cq.isCalculated && <>{ReleaseTypeEntriesMemo}</>}
+                                </div>
+                            )}
+                        </Stack>
+                    )}
+                </div>
             </Stack>
         </Grid.Col>
     );

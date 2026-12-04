@@ -1,6 +1,8 @@
 export enum AppRoute {
     ACTION_REQUIRED = '/action-required',
     EXPLORE = '/explore',
+    EXPLORE_ALBUM = '/explore/album/:groupId',
+    EXPLORE_ARTIST = '/explore/artist/:id',
     FAKE_LIBRARY_ALBUM_DETAILS = '/library/albums/dummy/:albumId',
     FAVORITES = '/favorites',
     HOME = '/',

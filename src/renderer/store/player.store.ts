@@ -53,7 +53,7 @@ interface Actions {
     mediaPause: () => void;
     mediaPlay: (id?: string) => void;
     mediaPlayByIndex: (index: number) => void;
-    mediaPrevious: (toPreviousAlbum: boolean) => void;
+    mediaPrevious: (toPreviousAlbum: boolean, skipRestart?: boolean) => void;
     mediaSeekToTimestamp: (timestamp: number) => void;
     mediaSkipBackward: (offset?: number) => void;
     mediaSkipForward: (offset?: number) => void;
@@ -1241,7 +1241,7 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                         });
                     }
                 },
-                mediaPrevious: (toPreviousAlbum) => {
+                mediaPrevious: (toPreviousAlbum, skipRestart = false) => {
                     const currentIndex = get().player.index;
                     const player = get().player;
                     const queue = get().getQueueOrder();
@@ -1249,7 +1249,7 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                     const isFirstTrack = currentIndex === 0;
 
                     // If timestamp is greater than 10 seconds, restart current song
-                    if (currentTimestamp > 10) {
+                    if (!skipRestart && currentTimestamp > 10) {
                         set((state) => {
                             state.player.seekToTimestamp = uniqueSeekToTimestamp(0);
                         });
